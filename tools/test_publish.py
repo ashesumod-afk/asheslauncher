@@ -56,17 +56,22 @@ class Tests(unittest.TestCase):
 
     def setUp(self):
         self.gh = GitHub()
+        # Model the existing public betas without publishing them as new releases.
+        assets = [dict(name=b.path.name, digest="sha256:" + b.digest, state="uploaded")
+                  for b in self.builds if (b.mod, b.version) in p.LEGACY_INVENTORY]
+        self.gh.releases.append(dict(tag_name="legacy", draft=False, prerelease=False, assets=assets))
+        self.new_count = len(self.builds) - len(assets)
         fake = patch.object(p, "api", self.gh.api)
         fake.start()
         self.addCleanup(fake.stop)
 
     def test_all_then_no_changes(self):
         p.publish(self.builds, self.gh.sha)
-        self.assertEqual(self.gh.uploads, len(self.builds))
+        self.assertEqual(self.gh.uploads, self.new_count)
         self.assertFalse(self.gh.releases[0]["draft"])
         p.publish(self.builds, self.gh.sha)
-        self.assertEqual(len(self.gh.releases), 1)
-        self.assertEqual(self.gh.uploads, len(self.builds))
+        self.assertEqual(len(self.gh.releases), 2)
+        self.assertEqual(self.gh.uploads, self.new_count)
 
     def test_farming_valley_optional_until_first_release(self):
         import shutil
@@ -78,6 +83,7 @@ class Tests(unittest.TestCase):
             core = p.inventory(base)
             self.assertEqual(len(core), 6)
             p.publish(core, self.gh.sha)
+            before = self.gh.uploads
             name = "FarmingValley-1.21.1-neoforge-1.0.0.jar"
             with ZipFile(base / name, "w") as jar:
                 jar.writestr("META-INF/neoforge.mods.toml",
@@ -89,7 +95,7 @@ class Tests(unittest.TestCase):
             self.assertEqual([x.mod for x in p.changed(seven, self.gh.releases)], ["farmingvalley"])
             self.gh.head = "2" * 40
             p.publish(seven, self.gh.head)
-            self.assertEqual(self.gh.uploads, 7)
+            self.assertEqual(self.gh.uploads, before + 1)
             (base / core[0].path.name).unlink()
             with self.assertRaisesRegex(ValueError, "Missing mods"):
                 p.inventory(base)
@@ -133,6 +139,43 @@ class Tests(unittest.TestCase):
         for prefix in ("New-Orchard", "1bad", "../Inside", "LDLib2", "Minecraft", "quality_food", "a" * 65):
             self.assertIsNone(p.parse(prefix + "-1.21.1-neoforge-1.0.0.jar"))
 
+    def test_numeric_project_versions(self):
+        with tempfile.TemporaryDirectory() as d:
+            for v in ("0.0.1", "1.0.0", "1.0.1", "1.2.1", "20.10.99"):
+                self.assertEqual(p.inspect(self.new_mod(Path(d), version=v)).version, v)
+            for v in ("1", "1.0", "1.2.3.4", "01.2.3", "1.02.3", "1.2.03", "1.0.0+build",
+                      "1.0.0-beta.30", "1.0.1-rc.1", "2.0.0-alpha", "3.0.0-dev.1"):
+                with self.subTest(version=v), self.assertRaisesRegex(ValueError, "X.Y.Z"):
+                    p.inspect(self.new_mod(Path(d), version=v))
+
+    def test_beta_upgrade_and_exact_inventory_exceptions(self):
+        with tempfile.TemporaryDirectory() as d:
+            for (mid, v), digest in p.LEGACY_INVENTORY.items():
+                prefix = p.MODS[mid]
+                old = self.new_mod(Path(d), prefix, mid, v)
+                with self.assertRaisesRegex(ValueError, "X.Y.Z"):
+                    p.inspect(old)  # Correct name and metadata, different bytes.
+                prior = p.Build(mid, v, p.parse(old.name)[2], old, digest, old.stat().st_size)
+                public = [dict(draft=False, prerelease=False, assets=[
+                    dict(name=old.name, digest="sha256:" + digest, state="uploaded")])]
+                self.assertEqual(p.changed([prior], public), [])
+                with self.assertRaisesRegex(ValueError, "X.Y.Z"):
+                    p.changed([prior], [])
+                stable = p.inspect(self.new_mod(Path(d), prefix, mid, "1.0.0"))
+                self.assertEqual(p.changed([stable], public), [stable])
+
+    def test_living_legends_reuses_original_identity(self):
+        current = next(b for b in self.builds if b.mod == "legendaryarsenal")
+        notes = p.release_notes([current])
+        self.assertIn(f"**LivingLegends {current.version}** · client and server", notes)
+        self.assertIn(current.path.name, notes)
+        self.assertEqual(p.parse(current.path.name)[0], "legendaryarsenal")
+        for label in ("LivingLegends", "livinglegends", "LIVINGLEGENDS"):
+            path = Path(f"{label}-1.21.1-neoforge-3.6.1.jar")
+            self.assertIsNone(p.parse(path.name))
+            with self.assertRaisesRegex(ValueError, "mod ID legendaryarsenal"):
+                p.inspect(path)
+
     def test_only_newer(self):
         p.publish(self.builds, self.gh.sha)
         change = self.builds[0]
@@ -153,7 +196,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.gh.releases[0]["draft"])
         self.assertEqual(len(self.gh.releases[0]["assets"]), 2)
         p.publish(self.builds, self.gh.sha)
-        self.assertEqual(len(self.gh.releases[0]["assets"]), len(self.builds))
+        self.assertEqual(len(self.gh.releases[0]["assets"]), self.new_count)
         self.assertFalse(self.gh.releases[0]["draft"])
 
     def test_corruption(self):

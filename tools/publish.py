@@ -27,13 +27,21 @@ REQUIRED = set(MODS) - {"farmingvalley"}
 # Additional shared projects use their NeoForge ID as the filename prefix
 # (case is preserved for display). Never infer projects from dependencies.
 PREFIX = re.compile(r"[A-Za-z][A-Za-z0-9_]{1,63}")
-RESERVED = {"ldlib2", "minecraft", "neoforge", "forge", "java", "quality_food",
+RESERVED = {"livinglegends", "ldlib2", "minecraft", "neoforge", "forge", "java", "quality_food",
             "cloth_config", "cloth_config2", "fabricloader", "con", "aux", "prn", "nul"}
 ORDER = {"dev": -5, "snapshot": -5, "alpha": -4, "a": -4, "beta": -3,
          "b": -3, "pre": -2, "rc": -1, None: 0}
 VERSION = re.compile(
     r"([0-9]+(?:[.][0-9]+)*)(?:[.-]?(dev|snapshot|alpha|a|beta|b|rc|pre)"
     r"([.-]?[0-9]+(?:[.-][0-9]+)*)?)?(?:[+][A-Za-z0-9.-]+)?", re.I)
+# Keep the historical parser above for ordering, including beta -> 1.0.0.
+NEW_VERSION = re.compile(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}")
+# These exact, already published files may remain in mods/ during migration.
+# Neither is eligible for a new upload, even if a public asset disappears.
+LEGACY_INVENTORY = {
+    ("meadowmarket", "1.0.0-beta.29"): "734b1df7f948d359c7608db932fe790f9a7632f8cd9200a04b6dad8da7e68755",
+    ("draftstone", "1.0.0-beta.16"): "4bc2332883ec8f73615889cc84669b4b44720ae66e08ffd1f87b996f1379deb6",
+}
 MAX = 512 * 1024**2
 
 
@@ -80,7 +88,14 @@ class Build:
     size: int
 
 
+def require_new_version(mid, version):
+    require(NEW_VERSION.fullmatch(version),
+            f"{mid} {version} needs an X.Y.Z version such as 1.0.1 in the filename and NeoForge metadata.")
+
+
 def inspect(path):
+    require(path.name.partition("-")[0].lower() != "livinglegends",
+            "LivingLegends keeps mod ID legendaryarsenal. Use LegendaryArsenal-1.21.1-neoforge-X.Y.Z.jar.")
     ident = parse(path.name)
     require(ident, "Unknown filename " + path.name)
     mid, version, order = ident
@@ -112,6 +127,8 @@ def inspect(path):
                     "Farming Valley requires Meadow Market and Draftstone")
     with path.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
+    if LEGACY_INVENTORY.get((mid, version)) != digest:
+        require_new_version(mid, version)
     return Build(mid, version, order, path, digest, size)
 
 
@@ -192,6 +209,7 @@ def changed(builds, releases):
     for b in builds:
         entries = published.get(b.mod, [])
         if not entries or b.order > max(k for k, _ in entries):
+            require_new_version(b.mod, b.version)
             updates.append(b)
         elif b.order == max(k for k, _ in entries):
             require(all(d == "sha256:" + b.digest for k, d in entries if k == b.order),
@@ -209,7 +227,7 @@ def release_notes(builds):
              "", "### Updated files", ""]
     for b in builds:
         target = "client only" if b.mod == "builderschecklist" else "client and server"
-        label = MODS.get(b.mod, b.path.name.partition("-")[0])
+        label = "LivingLegends" if b.mod == "legendaryarsenal" else MODS.get(b.mod, b.path.name.partition("-")[0])
         lines.append(f"- **{label} {b.version}** · {target}")
     lines += ["", "### SHA-256", "", "```text"]
     lines += [b.digest + "  " + b.path.name for b in builds]

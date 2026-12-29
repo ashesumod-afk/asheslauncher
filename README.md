@@ -8,7 +8,7 @@ Release channel for Minecraft Java 1.21.1 mods. Use Java 21, NeoForge 21.1.248 o
 
 | Mod | Install on |
 | --- | --- |
-| Legendary Arsenal | Client and server |
+| LivingLegends (formerly Legendary Arsenal) | Client and server |
 | Meadow Market | Client and server |
 | Draftstone | Client and server |
 | Farming Valley | Client and server when using Farming Valley |
@@ -17,6 +17,16 @@ Release channel for Minecraft Java 1.21.1 mods. Use Java 21, NeoForge 21.1.248 o
 | Builder’s Checklist | Client only, with MineColonies and BlockUI |
 
 Back up your world. Close Minecraft and stop the server before replacing active JARs. Keep only one version of each mod. Install LDLib2 on both sides. Use matching versions for the shared mods.
+
+### LivingLegends and mod versions
+
+LivingLegends continues Legendary Arsenal. Arsenal Sync 2.4.2 and later display the new name for the same project. Older copies of Minecraft mods can still show the previous name. Keep the existing JAR filename for compatibility. Install only one copy.
+
+New mod releases use three numbers such as `1.0.0`, `1.0.1` or `1.2.1`. Existing betas remain valid. The app always shows the actual installed version.
+
+### Arsenal Sync updates
+
+On 2.4.1 and earlier versions with in-app updates, open **Settings → Check app version → Update & restart**. Starting with 2.4.2, the app checks at startup and once a minute while running. Use **Update & restart** on the banner, or **Later** to hide that version until you reopen the app. Automatic mod updates can stay off. Keep normal Windows protection enabled.
 
 ### Farming Valley
 
@@ -30,7 +40,7 @@ Updating the app or downloading the JARs leaves the server and its published pla
 
 A push that changes `mods/` on `main` starts [Publish Arsenal mods](https://github.com/ashesumod-afk/asheslauncher/actions/workflows/publish.yml). Only trusted maintainers should have write access. Put the versioned production JARs in that directory, replacing the older versions. Keep one current build of each project mod. Remove embedded source archives before committing. Never commit tokens, private keys or server configuration.
 
-1. Increase each changed mod's version in its NeoForge metadata and filename.
+1. Increase each changed mod's version in its NeoForge metadata and filename. New versions use numeric `X.Y.Z` without suffixes or leading zeros. Read the [mod release rules](AGENTS.md) for compatibility details.
 2. Run `python3 -I tools/publish.py --check` and `python3 -B tools/test_publish.py` with Python 3.11 or newer. These checks are offline.
 3. Commit the changed JARs together. The workflow compares versions with public releases, verifies the uploaded sizes and SHA-256 digests in a draft, then publishes the new files together. Reusing the same version for different bytes stops the release.
 4. Check the Actions summary. If a transfer was interrupted, rerun the workflow on the same commit to resume a matching draft. Inspect conflicting drafts before retrying.
