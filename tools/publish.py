@@ -23,6 +23,12 @@ MODS = {
     "farmingvalley": "FarmingValley",
 }
 REQUIRED = set(MODS) - {"farmingvalley"}
+# Built-in spellings, compatibility exceptions and ordering are stable.
+# Additional shared projects use their NeoForge ID as the filename prefix
+# (case is preserved for display). Never infer projects from dependencies.
+PREFIX = re.compile(r"[A-Za-z][A-Za-z0-9_]{1,63}")
+RESERVED = {"ldlib2", "minecraft", "neoforge", "forge", "java", "quality_food",
+            "cloth_config", "cloth_config2", "fabricloader", "con", "aux", "prn", "nul"}
 ORDER = {"dev": -5, "snapshot": -5, "alpha": -4, "a": -4, "beta": -3,
          "b": -3, "pre": -2, "rc": -1, None: 0}
 VERSION = re.compile(
@@ -53,6 +59,14 @@ def parse(name):
             m = VERSION.fullmatch(version.lower())
             if m and len(version) <= 96:
                 return mid, version, (numbers(m[1]), ORDER[m[2]], numbers(m[3]))
+    prefix, sep, suffix = name.partition("-1.21.1-neoforge-")
+    mid = prefix.lower()
+    if (sep and PREFIX.fullmatch(prefix) and mid not in MODS and mid not in RESERVED
+            and suffix.endswith(".jar")):
+        version = suffix[:-4]
+        m = VERSION.fullmatch(version.lower())
+        if m and len(version) <= 96:
+            return mid, version, (numbers(m[1]), ORDER[m[2]], numbers(m[3]))
     return None
 
 
@@ -109,13 +123,18 @@ def inventory(directory):
             continue
         b = inspect(path)
         old = best.get(b.mod)
+        if old is not None and b.mod not in MODS:
+            require(old.path.name.partition("-")[0] == b.path.name.partition("-")[0],
+                    "Inconsistent project spelling for " + b.mod)
         if old is not None and b.order == old.order:
             require(old.digest == b.digest, "Ambiguous version of " + b.mod)
         if old is None or b.order > old.order:
             best[b.mod] = b
     require(REQUIRED <= best.keys(), "Missing mods " + str(sorted(REQUIRED - best.keys())))
     require(sum(b.size for b in best.values()) <= MAX, "Over the Arsenal Sync batch limit")
-    return [best[mid] for mid in MODS if mid in best]
+    extras = sorted(best.keys() - MODS.keys())
+    require(len(extras) <= 42, "Too many shared projects for this Arsenal Sync channel")
+    return [best[mid] for mid in [*MODS, *extras] if mid in best]
 
 
 def api(method, endpoint, data=None, *, upload=False):
@@ -163,6 +182,11 @@ def changed(builds, releases):
             if not ident or a["state"] != "uploaded":
                 continue
             mid, _, order = ident
+            if mid not in MODS:
+                for build in builds:
+                    if build.mod == mid:
+                        require(build.path.name.partition("-")[0] == a["name"].partition("-")[0],
+                                "Use the published filename spelling for " + mid)
             published.setdefault(mid, []).append((order, a.get("digest")))
     updates = []
     for b in builds:
@@ -185,7 +209,8 @@ def release_notes(builds):
              "", "### Updated files", ""]
     for b in builds:
         target = "client only" if b.mod == "builderschecklist" else "client and server"
-        lines.append(f"- **{MODS[b.mod]} {b.version}** · {target}")
+        label = MODS.get(b.mod, b.path.name.partition("-")[0])
+        lines.append(f"- **{label} {b.version}** · {target}")
     lines += ["", "### SHA-256", "", "```text"]
     lines += [b.digest + "  " + b.path.name for b in builds]
     return "\n".join(lines + ["```", ""])

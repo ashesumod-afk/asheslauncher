@@ -73,7 +73,7 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
             for build in self.builds:
-                if build.mod != "farmingvalley":
+                if build.mod in p.REQUIRED:
                     shutil.copyfile(build.path, base / build.path.name)
             core = p.inventory(base)
             self.assertEqual(len(core), 6)
@@ -93,6 +93,45 @@ class Tests(unittest.TestCase):
             (base / core[0].path.name).unlink()
             with self.assertRaisesRegex(ValueError, "Missing mods"):
                 p.inventory(base)
+
+    def new_mod(self, base, label="NewOrchard", mid="neworchard", version="1.0.0"):
+        path = base / f"{label}-1.21.1-neoforge-{version}.jar"
+        with ZipFile(path, "w") as jar:
+            jar.writestr("META-INF/neoforge.mods.toml",
+                f'[[mods]]\nmodId="{mid}"\nversion="{version}"\n' +
+                "".join(f'[[dependencies.{mid}]]\nmodId="{dep}"\ntype="required"\nversionRange="{bound}"\n'
+                        for dep, bound in (("minecraft", "[1.21.1]"), ("neoforge", "[21.1.0,21.2)"))))
+        return path
+
+    def test_discover_and_publish_new_shared_mod_then_update(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            for build in self.builds:
+                if build.mod in p.REQUIRED:
+                    shutil.copyfile(build.path, base / build.path.name)
+            p.publish(p.inventory(base), self.gh.sha)
+            for i, ver in enumerate(["1.0.0", "1.1.0"], 2):
+                new = self.new_mod(base, version=ver)
+                self.gh.head = str(i) * 40
+                batch = p.inventory(base)
+                updates = p.changed(batch, self.gh.releases)
+                self.assertEqual([(b.mod, b.version) for b in updates], [("neworchard", ver)])
+                p.publish(batch, self.gh.head)
+                self.assertEqual([a["name"] for a in self.gh.releases[0]["assets"]], [new.name])
+                self.assertEqual(p.changed(batch, self.gh.releases), [])
+            alias = self.new_mod(base, label="Neworchard", version="1.2.0")
+            with self.assertRaisesRegex(ValueError, "spelling"):
+                p.inventory(base)
+            with self.assertRaisesRegex(ValueError, "spelling"):
+                p.changed([p.inspect(alias)], self.gh.releases)
+
+    def test_bad_extra_names_and_identity(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError, "metadata disagree"):
+                p.inspect(self.new_mod(Path(d), mid="not_ours"))
+        for prefix in ("New-Orchard", "1bad", "../Inside", "LDLib2", "Minecraft", "quality_food", "a" * 65):
+            self.assertIsNone(p.parse(prefix + "-1.21.1-neoforge-1.0.0.jar"))
 
     def test_only_newer(self):
         p.publish(self.builds, self.gh.sha)
