@@ -1,6 +1,6 @@
 # AshesLauncher
 
-Release channel for six Minecraft Java 1.21.1 mods. Use Java 21, NeoForge 21.1.248 or a compatible later 21.1.x build, and [LDLib2 2.2.53 for NeoForge 1.21.1](https://cdn.modrinth.com/data/B1CBVXHX/versions/Wb3n7vF2/ldlib2-neoforge-1.21.1-2.2.53-all.jar).
+Release channel for Minecraft Java 1.21.1 mods. Use Java 21, NeoForge 21.1.248 or a compatible later 21.1.x build, and [LDLib2 2.2.53 for NeoForge 1.21.1](https://cdn.modrinth.com/data/B1CBVXHX/versions/Wb3n7vF2/ldlib2-neoforge-1.21.1-2.2.53-all.jar).
 
 ## Install or update
 
@@ -15,7 +15,9 @@ Release channel for six Minecraft Java 1.21.1 mods. Use Java 21, NeoForge 21.1.2
 | Custom Anvils | Client and server |
 | Builder’s Checklist | Client only, with MineColonies and BlockUI |
 
-Back up your world. Close Minecraft and stop the server before replacing active JARs. Keep only one version of each mod. Install LDLib2 on both sides. Use matching versions for the five shared mods.
+Farming Valley is registered for future client and server releases under `FarmingValley-1.21.1-neoforge-<version>.jar` (mod ID `farmingvalley`). It requires Meadow Market and Draftstone. Channels without Farming Valley continue to work. Use an Arsenal Sync version that supports this project when its first build is available.
+
+Back up your world. Close Minecraft and stop the server before replacing active JARs. Keep only one version of each mod. Install LDLib2 on both sides. Use matching versions for the shared mods.
 
 ## Publishing
 

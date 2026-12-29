@@ -62,11 +62,37 @@ class Tests(unittest.TestCase):
 
     def test_all_then_no_changes(self):
         p.publish(self.builds, self.gh.sha)
-        self.assertEqual(self.gh.uploads, 6)
+        self.assertEqual(self.gh.uploads, len(self.builds))
         self.assertFalse(self.gh.releases[0]["draft"])
         p.publish(self.builds, self.gh.sha)
         self.assertEqual(len(self.gh.releases), 1)
-        self.assertEqual(self.gh.uploads, 6)
+        self.assertEqual(self.gh.uploads, len(self.builds))
+
+    def test_farming_valley_optional_until_first_release(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            for build in self.builds:
+                if build.mod != "farmingvalley":
+                    shutil.copyfile(build.path, base / build.path.name)
+            core = p.inventory(base)
+            self.assertEqual(len(core), 6)
+            p.publish(core, self.gh.sha)
+            name = "FarmingValley-1.21.1-neoforge-1.0.0.jar"
+            with ZipFile(base / name, "w") as jar:
+                jar.writestr("META-INF/neoforge.mods.toml",
+                    '[[mods]]\nmodId="farmingvalley"\nversion="1.0.0"\n' +
+                    "".join('[[dependencies.farmingvalley]]\nmodId="' + dep +
+                        '"\ntype="required"\nversionRange="[1.21.1]"\n'
+                        for dep in ("minecraft", "neoforge", "meadowmarket", "draftstone")))
+            seven = p.inventory(base)
+            self.assertEqual([x.mod for x in p.changed(seven, self.gh.releases)], ["farmingvalley"])
+            self.gh.head = "2" * 40
+            p.publish(seven, self.gh.head)
+            self.assertEqual(self.gh.uploads, 7)
+            (base / core[0].path.name).unlink()
+            with self.assertRaisesRegex(ValueError, "Missing mods"):
+                p.inventory(base)
 
     def test_only_newer(self):
         p.publish(self.builds, self.gh.sha)
@@ -88,7 +114,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.gh.releases[0]["draft"])
         self.assertEqual(len(self.gh.releases[0]["assets"]), 2)
         p.publish(self.builds, self.gh.sha)
-        self.assertEqual(len(self.gh.releases[0]["assets"]), 6)
+        self.assertEqual(len(self.gh.releases[0]["assets"]), len(self.builds))
         self.assertFalse(self.gh.releases[0]["draft"])
 
     def test_corruption(self):

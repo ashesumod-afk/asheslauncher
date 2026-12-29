@@ -20,7 +20,9 @@ MODS = {
     "lootstudio": "LootStudio",
     "customanvils": "CustomAnvils",
     "builderschecklist": "BuildersChecklist",
+    "farmingvalley": "FarmingValley",
 }
+REQUIRED = set(MODS) - {"farmingvalley"}
 ORDER = {"dev": -5, "snapshot": -5, "alpha": -4, "a": -4, "beta": -3,
          "b": -3, "pre": -2, "rc": -1, None: 0}
 VERSION = re.compile(
@@ -91,6 +93,9 @@ def inspect(path):
                 if d.get("type") == "required"}
         require(deps.get("minecraft") in ("[1.21.1]", "[1.21.1,1.21.2)", "1.21.1")
                 and "neoforge" in deps, "Check Minecraft and NeoForge compatibility")
+        if mid == "farmingvalley":
+            require({"meadowmarket", "draftstone"} <= deps.keys(),
+                    "Farming Valley requires Meadow Market and Draftstone")
     with path.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     return Build(mid, version, order, path, digest, size)
@@ -108,9 +113,9 @@ def inventory(directory):
             require(old.digest == b.digest, "Ambiguous version of " + b.mod)
         if old is None or b.order > old.order:
             best[b.mod] = b
-    require(set(best) == set(MODS), "Missing mods " + str(sorted(set(MODS) - best.keys())))
+    require(REQUIRED <= best.keys(), "Missing mods " + str(sorted(REQUIRED - best.keys())))
     require(sum(b.size for b in best.values()) <= MAX, "Over the Arsenal Sync batch limit")
-    return [best[mid] for mid in MODS]
+    return [best[mid] for mid in MODS if mid in best]
 
 
 def api(method, endpoint, data=None, *, upload=False):
